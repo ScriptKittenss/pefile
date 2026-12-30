@@ -920,6 +920,22 @@ class TestPEFile:
         # Ensure the rebased image is the same as the pre-generated one.
         #self.assertEqual(rebased_data, control_file_data)
 
+    @pytest.mark.parametrize("data", [PE_32, PE_64])
+    def test_dll_without_entry_point_has_no_entry_point_warnings(self, data):
+        """A DLL linked with /NOENTRY has AddressOfEntryPoint 0, which the
+        PE format allows. It must not be reported as an invalid entry point.
+        """
+        pe = pefile.PE(data=bytes(data))
+        assert pe.is_dll()
+        assert pe.OPTIONAL_HEADER.AddressOfEntryPoint == 0
+        assert not any("AddressOfEntryPoint" in w for w in pe.get_warnings())
+
+        # An executable with AddressOfEntryPoint 0 is still reported.
+        pe.FILE_HEADER.Characteristics &= ~pefile.IMAGE_CHARACTERISTICS["IMAGE_FILE_DLL"]
+        pe = pefile.PE(data=pe.write())
+        assert not pe.is_dll()
+        assert any("AddressOfEntryPoint" in w for w in pe.get_warnings())
+
     def test_is_driver_and_is_exe_return_bool(self):
         """Test is_driver and is_exe return False, not set() or 0."""
 

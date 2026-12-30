@@ -3389,8 +3389,18 @@ class PE:
                 f"SizeOfOptionalHeader indicates that NumberOfRvaAndSizes is off by at least {directory_delta}.")
             directory_count += directory_delta
 
+        # A DLL can have no entry point, in which case AddressOfEntryPoint is 0
+        # https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-standard-fields-image-only
+        dll_without_entry_point = (
+            self.OPTIONAL_HEADER.AddressOfEntryPoint == 0
+            and self.FILE_HEADER.Characteristics & IMAGE_CHARACTERISTICS["IMAGE_FILE_DLL"]
+        )
+
         # Windows 8 specific check
-        if self.OPTIONAL_HEADER.AddressOfEntryPoint < self.OPTIONAL_HEADER.SizeOfHeaders:
+        if (
+            not dll_without_entry_point
+            and self.OPTIONAL_HEADER.AddressOfEntryPoint < self.OPTIONAL_HEADER.SizeOfHeaders
+        ):
             self.__warnings.append(
                 "SizeOfHeaders is smaller than AddressOfEntryPoint: this file "
                 "cannot run under Windows 8."
@@ -3454,7 +3464,10 @@ class PE:
         offset = self.parse_sections(sections_offset, max_offset)
 
         # Check whether the entry point lies within a section
-        if (
+        if dll_without_entry_point:
+            # There is no entry point to check
+            pass
+        elif (
             self.get_section_by_rva(self.OPTIONAL_HEADER.AddressOfEntryPoint)
             is not None
         ):
